@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Good Habits bell test</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#16302b">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#16302b;color:#e8f0ec;font:17px/1.45 system-ui,sans-serif;
+padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
+main{max-width:520px;margin:auto}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
+p{margin:0 0 12px}.quiet{color:#a9c0b7}
+#clock{font-size:76px;font-weight:300;text-align:center;font-variant-numeric:tabular-nums;margin:20px 0 4px}
+#status{text-align:center;min-height:50px}
+button{font:inherit;min-height:48px;border-radius:12px;border:1px solid #5d7f74;background:none;color:inherit;padding:10px 16px}
+button.main{background:#f4be5c;border-color:#f4be5c;color:#1c2a26;font-weight:600}
+button:disabled{opacity:.45}.row{display:flex;gap:10px;margin:10px 0}.row button{flex:1}
+label{display:flex;gap:12px;align-items:center;min-height:44px}select{font:inherit;width:100%;min-height:48px;border-radius:12px;padding:8px;background:#21423b;color:inherit;border:1px solid #5d7f74}
+[hidden]{display:none!important}pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:#a9c0b7}
+</style></head><body><main>
+<h1>Bell test</h1><p class="quiet">Two bells should ring: one at the start and one at the end.</p>
+<p id="install" hidden><strong>Install first:</strong> in Safari, tap Share, then Add to Home Screen, and open it from there. The result only counts in the installed app.</p>
+<label for="mode">What are you testing?</label>
+<select id="mode"><option>Screen on</option><option>Phone locked</option><option>Phone locked, silent switch on</option></select>
+<div id="clock" role="timer">14:00</div><p id="status" class="quiet" aria-live="polite">Loading the bells…</p>
+<div class="row" id="starts"><button id="quick" disabled>1-minute check</button><button id="full" class="main" disabled>Start 14 minutes</button></div>
+<div class="row"><button id="stop" hidden>Stop</button></div>
+<section id="ask" hidden><h2>Did you hear the closing bell?</h2><div class="row"><button id="yes" class="main">Yes</button><button id="no">No</button></div></section>
+<h2>Results</h2><pre id="log">No tests yet.</pre>
+<div class="row"><button id="copy">Copy results</button></div>
+</main><script src="app.js"></script></body></html>

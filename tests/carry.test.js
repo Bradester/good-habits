@@ -15,4 +15,4 @@ test('counts are checked', () => {
   assert.equal(carryProblem(carry, '2026-12-31'), '');
   assert.ok(carryProblem({ ...carry, streak: 201 }, '2026-12-31')); assert.ok(carryProblem({ ...carry, total: NaN }, '2026-12-31')); assert.ok(carryProblem(carry, '2026-12-29'));
 });
-test('backups keep them', () => assert.deepEqual(readBackup(JSON.stringify({ app: 'good-habits', v: 1, days: {}, carry })), { days: {}, carry }));
+test('backups keep them', () => assert.deepEqual(readBackup(JSON.stringify({ app: 'good-habits', v: 1, days: {}, carry })), { days: {}, carry, quotes: null }));

@@ -32,19 +32,25 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   await p.clock.runFor(400000); assert.equal(await text('#c-name'), 'Stretch');
   await p.clock.runFor(60000); await p.waitForSelector('#done:not([hidden])');
   const d = (await log())['2026-12-31']; assert.deepEqual(d.calisthenics.sets, [10, 15]); assert.ok(d.calisthenics.seconds <= 600, String(d.calisthenics.seconds));
+  const q1 = await text('#d-quote blockquote'); await p.click('#d-quote [data-q=keep]'); assert.match(await text('#d-quote [data-q=keep]'), /Saved/);
   await p.fill('#d-note', 'Listen first'); await shot('5-done'); await p.click('#d-home');
-  assert.equal(await text('#s-now'), '1'); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
+  assert.equal(await text('#h-quote blockquote'), q1); assert.equal(await text('#s-now'), '1'); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
   // Pushups never finished: stops at 10:00 and does not count
   await p.clock.runFor(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled');
   await p.click('#only-cal'); await p.click('#p-split'); await p.click('[data-reps="5"]'); await p.clock.runFor(601000);
   assert.match(await text('#d-sub'), /Time is up at 5 pushups/); assert.equal((await log())['2027-01-01'], undefined);
-  await p.click('#d-home');
+  const q2 = await text('#d-quote blockquote'); assert.notEqual(q2, q1); await p.click('#d-quote button:last-child');
+  assert.notEqual(await text('#d-quote blockquote'), q2); await p.click('#d-home');
+  assert.ok(!(await p.isVisible('#h-quote'))); // nothing finished today
+  await p.click('#h-progress'); assert.match(await text('#q-restore'), /1 hidden quote$/); await p.click('#q-restore'); assert.ok(!(await p.isVisible('#q-restore'))); await p.click('#g-home');
   // Jan 1 unfinished: streak still alive. Jan 2: missed, so it is over until yesterday is added by hand.
   assert.equal(await text('#s-now'), '1');
   await p.clock.runFor(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled'); assert.equal(await text('#s-now'), '0');
   await p.click('#h-progress'); await shot('7-missed'); await p.click('[data-add="both"]'); assert.ok(!(await p.isVisible('#g-missed')));
   assert.match(await text('#g-day'), /added by hand/); await p.click('#g-prev'); await p.click('[aria-label^="Thursday, 31 December"], [aria-label^="Thursday 31 December"]');
   assert.match(await text('#g-day'), /meditation and calisthenics. Note: Listen first/); await shot('8-calendar');
+  // Favourites are listed; a hidden quote is replaced and can be brought back
+  assert.equal(await text('#q-list li div'), q1); await shot('8a-favourites');
   // Backup, wipe, restore gives the same log; a wrong file changes nothing
   const saved = await log(); await p.evaluate(() => { navigator.canShare = undefined; });
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#g-export')]); const file = await dl.path();

@@ -28,6 +28,8 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 .stats{display:flex;gap:10px;margin:18px 0 14px;padding:0}.stats div{flex:1}.stats dt{color:#a9c0b7;font-size:15px}
 .stats dd{margin:0;font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}.stats div:first-child dd{color:#f4be5c}
 .stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.quote{margin:18px 0 6px;padding:16px 0 0;border-top:1px solid #2c4d45}.quote blockquote{margin:0 0 8px;font-size:23px;line-height:1.35}
+.quote p{margin:0 0 4px;font-size:16px}.quote a,#q-list a{color:inherit}.quote button{font-size:16px;min-height:46px}#q-list li{display:block}
 .month{display:flex;align-items:center;justify-content:space-between;margin-top:10px}.month h2{margin:0}.month button{width:52px;padding:0}
 #k-form label{display:block;margin:12px 0 4px}#k-problem{margin:10px 0;color:#f4be5c}#k-open{width:100%}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0;text-align:center}.grid span{color:#a9c0b7;font-size:14px}
@@ -42,6 +44,7 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 <p id="h-error" role="alert"></p>
 <dl class="stats" id="stats"><div><dt>Days in a row</dt><dd id="s-now">0</dd></div><div><dt>Best run</dt><dd id="s-best">0</dd></div><div><dt>Total days</dt><dd id="s-total">0</dd></div></dl>
 <button id="h-progress">Calendar and backup</button>
+<div class="quote" id="h-quote" hidden></div>
 <h2>Today</h2><ol id="h-moves"></ol>
 <div class="push"><div class="row"><button class="main" id="start">Start</button></div>
 <div class="row" id="halves"><button id="only-med">Only meditate</button><button id="only-cal">Only calisthenics</button></div></div>
@@ -54,6 +57,8 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 <p class="quiet">Filled means both halves, outlined means one.</p>
 <p id="g-day" aria-live="polite"></p>
 <div id="g-missed" hidden><h2>Forgot to log yesterday?</h2><div class="row"><button data-add="meditation">Meditated</button><button data-add="calisthenics">Exercised</button><button data-add="both">Both</button></div></div>
+<h2>Favourite quotes</h2><p class="quiet" id="q-none">Tap Save on a quote to keep it here.</p><ul id="q-list"></ul>
+<button id="q-restore" hidden></button>
 <h2>Counts from another app</h2><p class="quiet" id="k-line"></p>
 <button id="k-open">Add earlier counts</button>
 <form id="k-form" hidden novalidate>
@@ -95,7 +100,8 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 
 <section id="done" hidden>
 <div style="margin:auto 0"><h1 tabindex="-1" id="d-title"></h1><p class="quiet" id="d-sub"></p><p class="gold" id="d-streak"></p>
-<label for="d-note">One way to be a little better today (optional)</label>
+<div class="quote" id="d-quote" hidden></div>
+<label for="d-note" style="display:block;margin-top:18px">One way to be a little better today (optional)</label>
 <input id="d-note" maxlength="140" autocomplete="off" style="margin-top:8px"></div>
 <button class="main" id="d-home">Done</button>
 </section>

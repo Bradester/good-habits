@@ -7,7 +7,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
 (async () => { await new Promise(r => srv.listen(0, r)); const url = `http://localhost:${srv.address().port}/`;
   const b = await chromium.launch({ channel: 'chrome' }).catch(() => chromium.launch()); const c = await b.newContext(); let p = await c.newPage();
   await p.goto(url); await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(1000);
-  await p.evaluate(() => localStorage.setItem('good-habits-log', '{"v":1,"days":{"2026-12-31":{"meditation":"x","calisthenics":{"at":"x"}}}}'));
+  await p.evaluate(() => localStorage.setItem('good-habits-log', '{"v":1,"days":{"2026-12-31":{"meditation":"x","calisthenics":{"at":"x"}}},"carry":{"through":"2026-12-30","streak":10,"total":200}}'));
   root = NEW; await p.close(); p = await c.newPage(); await p.goto(url); console.log('1st open, at once:', await p.title(), '| total days shown:', await p.evaluate(() => document.getElementById('s-total')?.textContent));
   await p.waitForTimeout(4000); console.log('1st open, after 4s:', await p.title(), '| total days shown:', await p.evaluate(() => document.getElementById('s-total')?.textContent));
   await p.close(); p = await c.newPage(); await p.goto(url); await p.waitForTimeout(500); console.log('2nd open:', await p.title(), '| total days shown:', await p.evaluate(() => document.getElementById('s-total')?.textContent), '| log kept:', await p.evaluate(() => !!localStorage.getItem('good-habits-log')));

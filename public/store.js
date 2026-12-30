@@ -16,3 +16,12 @@ export const carry = () => load().carry || null;
 export function saveAll(changes) {
   localStorage.setItem(KEY, JSON.stringify({ ...load(), ...changes }));
 }
+
+// Quotes have their own entry, so nothing here can touch the log.
+const QUOTE_KEY = 'good-habits-quotes';
+export function quoteState(empty) {
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(QUOTE_KEY)) }; } catch { return empty; }
+}
+export function saveQuoteState(state) {
+  try { localStorage.setItem(QUOTE_KEY, JSON.stringify(state)); return true; } catch { return false; }
+}

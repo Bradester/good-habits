@@ -12,3 +12,6 @@ export function saveDay(date, changes) {
   log.days[date] = { ...log.days[date], ...changes };
   localStorage.setItem(KEY, JSON.stringify(log));
 }
+export function saveAll(days) {
+  localStorage.setItem(KEY, JSON.stringify({ ...load(), days }));
+}

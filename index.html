@@ -29,6 +29,7 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 .stats dd{margin:0;font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}.stats div:first-child dd{color:#f4be5c}
 .stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}
 .month{display:flex;align-items:center;justify-content:space-between;margin-top:10px}.month h2{margin:0}.month button{width:52px;padding:0}
+#k-form label{display:block;margin:12px 0 4px}#k-problem{margin:10px 0;color:#f4be5c}#k-open{width:100%}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:10px 0;text-align:center}.grid span{color:#a9c0b7;font-size:14px}
 .grid button{min-height:42px;padding:0;border-radius:10px;border:2px solid transparent;font-variant-numeric:tabular-nums}
 .grid button.one{border-color:#f4be5c}.grid button.two{background:#f4be5c;color:#1c2a26;font-weight:650}
@@ -53,6 +54,13 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 <p class="quiet">Filled means both halves, outlined means one.</p>
 <p id="g-day" aria-live="polite"></p>
 <div id="g-missed" hidden><h2>Forgot to log yesterday?</h2><div class="row"><button data-add="meditation">Meditated</button><button data-add="calisthenics">Exercised</button><button data-add="both">Both</button></div></div>
+<h2>Counts from another app</h2><p class="quiet" id="k-line"></p>
+<button id="k-open">Add earlier counts</button>
+<form id="k-form" hidden novalidate>
+<label for="k-streak">Days in a row</label><input id="k-streak" type="number" inputmode="numeric" min="0">
+<label for="k-total">Total days</label><input id="k-total" type="number" inputmode="numeric" min="0">
+<label for="k-through">Last day those counts include</label><input id="k-through" type="date">
+<p id="k-problem" role="alert"></p><button class="main">Save counts</button></form>
 <h2>Backup</h2><p class="quiet" id="g-backup"></p>
 <div class="row"><button id="g-export">Save a backup</button><button id="g-import">Restore</button></div>
 <input type="file" id="g-file" accept=".json,application/json" hidden aria-label="Backup file">

@@ -1,6 +1,6 @@
 import { SETTINGS, MOVES, DAYS, schedule, swapMove, localDate } from './plan.js';
 import * as store from './store.js';
-import { parts, stats, addDays, monthCells, readBackup, mergeDays } from './streak.js';
+import { parts, stats, addDays, carryProblem, monthCells, readBackup, mergeDays } from './streak.js';
 
 const $ = id => document.getElementById(id);
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -32,8 +32,8 @@ function twoTap(button, act) {
 function renderHome() {
   const now = new Date(), plan = DAYS[now.getDay()];
   $('h-title').textContent = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
-  let today = {}, all = {};
-  try { today = store.day(localDate(now)); all = store.days(); $('h-error').textContent = ''; }
+  let today = {}, all = {}, carry = null;
+  try { today = store.day(localDate(now)); all = store.days(); carry = store.carry(); $('h-error').textContent = ''; }
   catch { $('h-error').textContent = 'Your saved log could not be read. It has been left untouched.'; }
   const both = today.meditation && today.calisthenics;
   $('h-sub').textContent = both ? 'Both halves done today.'
@@ -45,10 +45,10 @@ function renderHome() {
   $('halves').hidden = !both && parts(today).length > 0;
   $('h-moves').replaceChildren(...[`${SETTINGS.pushups} pushups`, `${plan.focus}: ${[...new Set(plan.moves)].join(', ').toLowerCase()}`, 'One-minute stretch']
     .map(t => Object.assign(document.createElement('li'), { textContent: t })));
-  const n = stats(all, localDate(now));
+  const n = stats(all, localDate(now), carry);
   $('s-now').textContent = n.current; $('s-best').textContent = n.best; $('s-total').textContent = n.total;
 }
-$('h-progress').onclick = () => { shownMonth = null; pickedDay = localDate(); $('g-backup').textContent = backupLine(); renderProgress(); show('progress'); };
+$('h-progress').onclick = () => { shownMonth = null; pickedDay = localDate(); closeCarry(); $('g-backup').textContent = backupLine(); renderProgress(); show('progress'); };
 $('only-med').onclick = () => startMed(false);
 $('only-cal').onclick = () => startCal();
 
@@ -63,7 +63,7 @@ function describe(d) {
 function renderProgress() {
   const today = localDate();
   let all; try { all = store.days(); } catch { $('g-line').textContent = 'Your saved log could not be read. It has been left untouched.'; $('g-missed').hidden = true; return; }
-  const n = stats(all, today);
+  const carry = store.carry(), n = stats(all, today, carry);
   $('g-line').textContent = `${n.current} in a row, best ${n.best}, ${n.total} in total.`;
   shownMonth ||= { y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 };
   const { y, m } = shownMonth;
@@ -82,7 +82,9 @@ function renderProgress() {
   }
   $('g-grid').replaceChildren(...cells);
   $('g-day').textContent = pickedDay ? `${longDate(pickedDay)}: ${describe(all[pickedDay])}` : '';
-  $('g-missed').hidden = parts(all[addDays(today, -1)]).length > 0;
+  $('g-missed').hidden = parts(all[addDays(today, -1)]).length > 0 || (carry && carry.through >= addDays(today, -1));
+  $('k-line').textContent = carry ? `${carry.streak} in a row and ${carry.total} in total, up to and including ${longDate(carry.through)}. New days add to these.` : 'Already have a streak somewhere else? Carry on from it here.';
+  $('k-open').textContent = carry ? 'Change these counts' : 'Add earlier counts';
 }
 function turnMonth(by) {
   const d = new Date(shownMonth.y, shownMonth.m + by, 1);
@@ -98,6 +100,25 @@ document.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => {
   if (saveFailed) $('g-day').textContent = 'That could not be saved on your phone.';
 }; });
 
+$('k-open').onclick = () => {
+  const c = store.carry(), first = Object.keys(store.days()).filter(k => parts(store.day(k)).length).sort()[0];
+  $('k-streak').value = c?.streak ?? ''; $('k-total').value = c?.total ?? '';
+  // The old app most likely covers everything up to the day before the first morning here.
+  $('k-through').value = c?.through || addDays(first || localDate(), -1); $('k-through').max = localDate();
+  $('k-problem').textContent = ''; $('k-form').hidden = false; $('k-open').hidden = true; $('k-streak').focus();
+};
+$('k-form').onsubmit = e => {
+  e.preventDefault();
+  const num = id => $(id).value.trim() === '' ? NaN : Number($(id).value);
+  const c = { through: $('k-through').value, streak: num('k-streak'), total: num('k-total') };
+  let problem = carryProblem(c, localDate());
+  if (!problem) try { store.saveAll({ carry: c.total ? c : null }); } catch { problem = 'That could not be saved on your phone.'; }
+  $('k-problem').textContent = problem;
+  if (problem) return;
+  closeCarry(); renderProgress(); $('k-open').focus();
+};
+function closeCarry() { $('k-form').hidden = true; $('k-open').hidden = false; }
+
 const BACKUP_KEY = 'good-habits-last-backup';
 function backupLine() {
   const last = localStorage.getItem(BACKUP_KEY);
@@ -106,7 +127,7 @@ function backupLine() {
 $('g-export').onclick = async () => {
   try {
     const name = `good-habits-${localDate()}.json`;
-    const file = new File([JSON.stringify({ app: 'good-habits', v: 1, days: store.days() }, null, 1)], name, { type: 'application/json' });
+    const file = new File([JSON.stringify({ app: 'good-habits', v: 1, days: store.days(), carry: store.carry() }, null, 1)], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
     else {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: name });
@@ -120,8 +141,8 @@ $('g-file').onchange = async () => {
   const f = $('g-file').files[0]; $('g-file').value = '';
   if (!f) return;
   try {
-    const backup = readBackup(await f.text()), before = store.days(), added = Object.keys(backup).filter(k => !before[k]).length;
-    store.saveAll(mergeDays(before, backup)); renderProgress();
+    const backup = readBackup(await f.text()), before = store.days(), added = Object.keys(backup.days).filter(k => !before[k]).length;
+    store.saveAll({ days: mergeDays(before, backup.days), carry: store.carry() || backup.carry }); renderProgress();
     $('g-backup').textContent = `Restored. ${added} ${added === 1 ? 'day was' : 'days were'} added, and nothing on this phone was removed.`;
   } catch (e) { $('g-backup').textContent = e.message; }
 };
@@ -271,7 +292,7 @@ function finish(date, message = '') {
   const p = parts(d);
   $('d-title').textContent = message ? 'Good effort' : p.length === 2 ? 'Full morning done' : 'Well done';
   $('d-sub').textContent = saveFailed ? 'This session could not be saved on your phone.' : message || (p.length === 2 ? 'Meditation and calisthenics are both logged.' : `Your ${p[0]} is logged.`);
-  let streak = ''; try { const n = stats(store.days(), localDate()); if (p.length) streak = `${n.current} ${n.current === 1 ? 'day' : 'days'} in a row, ${n.total} in total.`; } catch { /* unreadable log */ }
+  let streak = ''; try { const n = stats(store.days(), localDate(), store.carry()); if (p.length) streak = `${n.current} ${n.current === 1 ? 'day' : 'days'} in a row, ${n.total} in total.`; } catch { /* unreadable log */ }
   $('d-streak').textContent = message ? '' : streak;
   $('d-note').value = d.note || '';
   show('done');

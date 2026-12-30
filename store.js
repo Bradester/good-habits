@@ -1,4 +1,4 @@
-// The log lives only on this phone: { v: 1, days: { 'YYYY-MM-DD': { meditation, calisthenics, note } } }
+// The log lives only on this phone: { v: 1, days: { 'YYYY-MM-DD': { meditation, calisthenics, note } }, carry }
 const KEY = 'good-habits-log';
 function load() {
   const raw = localStorage.getItem(KEY);
@@ -12,6 +12,7 @@ export function saveDay(date, changes) {
   log.days[date] = { ...log.days[date], ...changes };
   localStorage.setItem(KEY, JSON.stringify(log));
 }
-export function saveAll(days) {
-  localStorage.setItem(KEY, JSON.stringify({ ...load(), days }));
+export const carry = () => load().carry || null;
+export function saveAll(changes) {
+  localStorage.setItem(KEY, JSON.stringify({ ...load(), ...changes }));
 }

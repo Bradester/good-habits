@@ -10,17 +10,25 @@ export function addDays(date, n) {
   return d.toISOString().slice(0, 10);
 }
 
-export function stats(days, today) {
-  const counted = Object.keys(days).filter(k => counts(days[k])).sort();
-  let best = 0, run = 0, previous = null;
+// carry = counts brought from another app: { through: last day they include, streak, total }.
+// Days logged here up to that date are already inside those counts, so they are not added again.
+export function stats(days, today, carry = null) {
+  const counted = Object.keys(days).filter(k => counts(days[k]) && !(carry && k <= carry.through)).sort();
+  let best = carry?.streak || 0, run = best, previous = carry?.through || null;
   for (const k of counted) {
     run = previous && addDays(previous, 1) === k ? run + 1 : 1;
     best = Math.max(best, run); previous = k;
   }
   // Today still has time left, so an unfinished today does not end the streak.
-  let current = 0, k = counts(days[today]) ? today : addDays(today, -1);
-  while (counts(days[k])) { current++; k = addDays(k, -1); }
-  return { total: counted.length, current, best };
+  const alive = previous && (previous >= today || previous === addDays(today, -1));
+  return { total: counted.length + (carry?.total || 0), current: alive ? run : 0, best };
+}
+// Returns a problem to show, or an empty string.
+export function carryProblem({ through, streak, total }, today) {
+  if (![streak, total].every(n => Number.isInteger(n) && n >= 0)) return 'Enter both counts as whole numbers.';
+  if (streak > total) return 'Days in a row cannot be more than total days.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(through) || through > today) return 'Choose a date up to today.';
+  return '';
 }
 
 // Weeks start on Monday. Empty cells before the 1st are null.
@@ -41,7 +49,9 @@ export function readBackup(text) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !d || typeof d !== 'object') throw new Error('That backup is damaged, so nothing was changed.');
     days[date] = d;
   }
-  return days;
+  const c = file.carry;
+  if (c && carryProblem(c, '9999-12-31')) throw new Error('That backup is damaged, so nothing was changed.');
+  return { days, carry: c || null };
 }
 // What is on the phone wins, so restoring can only add.
 export function mergeDays(phone, backup) {

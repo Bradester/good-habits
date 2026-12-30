@@ -55,10 +55,16 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   await p.setInputFiles('#g-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
   await p.waitForFunction(() => /not a Good Habits backup/.test(document.getElementById('g-backup').textContent));
   assert.equal(Object.keys(await log()).length, 3);
-  await p.click('#g-home'); assert.equal(await text('#s-now'), '2'); await shot('9-home');
+  // Earlier counts join on to the run that starts the day after them
+  await p.click('#k-open'); assert.equal(await p.inputValue('#k-through'), '2026-01-04');
+  await p.fill('#k-streak', '300'); await p.fill('#k-total', '200'); await p.fill('#k-through', '2026-12-30'); await p.click('#k-form button');
+  assert.match(await text('#k-problem'), /cannot be more/);
+  await p.fill('#k-streak', '10'); await p.click('#k-form button'); assert.ok(!(await p.isVisible('#k-form')));
+  assert.match(await text('#g-line'), /12 in a row, best 12, 202 in total/); await shot('8b-carry');
+  await p.click('#g-home'); assert.equal(await text('#s-now'), '12'); await shot('9-home');
   // Stop needs two taps
   await p.click('#only-cal'); await p.click('#c-stop'); assert.ok(await p.isVisible('#cal')); await p.click('#c-stop'); assert.ok(await p.isVisible('#home'));
   await p.evaluate(() => navigator.serviceWorker.ready); srv.close(); srv.closeAllConnections();
-  await p.reload(); await p.waitForSelector('#start:enabled'); assert.equal(await text('#s-total'), '3');
+  await p.reload(); await p.waitForSelector('#start:enabled'); assert.equal(await text('#s-total'), '202');
   assert.deepEqual(errs, []); console.log('browser run passed, offline reopen included'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

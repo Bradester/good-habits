@@ -114,7 +114,7 @@ function startCal(date = localDate()) {
   unlockTones(); bell.pause(); med = null;
   const plan = DAYS[new Date(`${date}T12:00`).getDay()];
   cal = { date, plan, moves: [...plan.moves], sets: [], parts: null, last: null, tick: null, before: 0, since: Date.now() };
-  $('c-pause').textContent = 'Pause';
+  $('c-pause').textContent = 'Pause'; splitSets(false);
   drawCal(); show('cal'); keepAwake();
   cal.timer = setInterval(drawCal, 200);
 }
@@ -129,7 +129,7 @@ function drawCal() {
     if (t >= SETTINGS.limitSeconds) return endCal(false);
     const left = SETTINGS.pushups - reps(), over = t > SETTINGS.pushupSeconds;
     $('c-swap').hidden = true;
-    $('c-step').textContent = over ? 'Take the time you need. The circuit gets shorter to fit.' : 'Split them into sets if you like.';
+    $('c-step').textContent = over ? 'Take the time you need. The circuit gets shorter to fit.' : 'One set of 25, then tap once.';
     $('c-name').textContent = `${left} pushups to go`;
     $('p-all').textContent = cal.sets.length ? `Last ${left} done` : `All ${left} done`;
     $('p-undo').disabled = !cal.sets.length;
@@ -164,6 +164,8 @@ function addSet(n) {
 }
 $('p-all').onclick = () => addSet(SETTINGS.pushups);
 document.querySelectorAll('[data-reps]').forEach(b => { b.onclick = () => addSet(Number(b.dataset.reps)); });
+const splitSets = on => { $('p-sets').hidden = !on; $('p-split-row').hidden = on; };
+$('p-split').onclick = () => splitSets(true);
 $('p-undo').onclick = () => { cal.sets.pop(); drawCal(); };
 $('c-swap').onclick = () => {
   const part = cal.parts.find(p => elapsed() < p.end);

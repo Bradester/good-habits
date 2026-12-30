@@ -1,6 +1,8 @@
 import { SETTINGS, MOVES, DAYS, schedule, swapMove, localDate } from './plan.js';
 import * as store from './store.js';
 import { parts, stats, addDays, carryProblem, monthCells, readBackup, mergeDays } from './streak.js';
+import { emptyState, quoteFor, mergeQuotes } from './daily.js';
+import { QUOTES } from './quotes.js';
 
 const $ = id => document.getElementById(id);
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -45,6 +47,8 @@ function renderHome() {
   $('halves').hidden = !both && parts(today).length > 0;
   $('h-moves').replaceChildren(...[`${SETTINGS.pushups} pushups`, `${plan.focus}: ${[...new Set(plan.moves)].join(', ').toLowerCase()}`, 'One-minute stretch']
     .map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  // The quote is the reward for showing up, so it waits until half the morning is done.
+  if (parts(today).length) drawQuote($('h-quote'), localDate(now)); else $('h-quote').hidden = true;
   const n = stats(all, localDate(now), carry);
   $('s-now').textContent = n.current; $('s-best').textContent = n.best; $('s-total').textContent = n.total;
 }
@@ -61,6 +65,7 @@ function describe(d) {
   return what + (d?.byHand ? ', added by hand' : '') + (d?.note ? `. Note: ${d.note}` : '');
 }
 function renderProgress() {
+  drawFavourites();
   const today = localDate();
   let all; try { all = store.days(); } catch { $('g-line').textContent = 'Your saved log could not be read. It has been left untouched.'; $('g-missed').hidden = true; return; }
   const carry = store.carry(), n = stats(all, today, carry);
@@ -127,7 +132,7 @@ function backupLine() {
 $('g-export').onclick = async () => {
   try {
     const name = `good-habits-${localDate()}.json`;
-    const file = new File([JSON.stringify({ app: 'good-habits', v: 1, days: store.days(), carry: store.carry() }, null, 1)], name, { type: 'application/json' });
+    const file = new File([JSON.stringify({ app: 'good-habits', v: 1, days: store.days(), carry: store.carry(), quotes: quoteState() }, null, 1)], name, { type: 'application/json' });
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
     else {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: name });
@@ -142,10 +147,50 @@ $('g-file').onchange = async () => {
   if (!f) return;
   try {
     const backup = readBackup(await f.text()), before = store.days(), added = Object.keys(backup.days).filter(k => !before[k]).length;
-    store.saveAll({ days: mergeDays(before, backup.days), carry: store.carry() || backup.carry }); renderProgress();
+    store.saveAll({ days: mergeDays(before, backup.days), carry: store.carry() || backup.carry });
+    if (backup.quotes) store.saveQuoteState(mergeQuotes(quoteState(), backup.quotes)); renderProgress();
     $('g-backup').textContent = `Restored. ${added} ${added === 1 ? 'day was' : 'days were'} added, and nothing on this phone was removed.`;
   } catch (e) { $('g-backup').textContent = e.message; }
 };
+
+// ---------- quotes ----------
+const quoteState = () => store.quoteState(emptyState());
+const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
+const curly = text => `\u201c${text}\u201d`;
+function credit([, , , author, work, source]) {
+  const p = el('p', `${author}, `, { className: 'quiet' });
+  p.append(el('a', work, { href: source, target: '_blank', rel: 'noopener' }));
+  return p;
+}
+function drawQuote(box, date) {
+  const before = quoteState(), [q, state] = quoteFor(date, QUOTES, before);
+  if (state !== before) store.saveQuoteState(state);
+  box.hidden = !q;
+  if (!q) return;
+  const saved = state.favourites.includes(q[0]), row = el('div', '', { className: 'row' });
+  const keep = el('button', saved ? '\u2665 Saved' : '\u2661 Save'), hide = el('button', 'Never show again');
+  keep.setAttribute('aria-pressed', String(saved)); keep.dataset.q = 'keep';
+  keep.onclick = () => {
+    const s = quoteState();
+    store.saveQuoteState({ ...s, favourites: saved ? s.favourites.filter(i => i !== q[0]) : [...s.favourites, q[0]] });
+    drawQuote(box, date); box.querySelector('[data-q=keep]').focus();
+  };
+  hide.onclick = () => {
+    const s = quoteState();
+    store.saveQuoteState({ ...s, favourites: s.favourites.filter(i => i !== q[0]), hidden: [...s.hidden, q[0]] });
+    drawQuote(box, date); box.querySelector('[data-q=keep]')?.focus();
+  };
+  row.append(keep, hide);
+  box.replaceChildren(el('blockquote', curly(q[2])), credit(q), row);
+}
+function drawFavourites() {
+  const s = quoteState(), kept = s.favourites.map(id => QUOTES.find(q => q[0] === id)).filter(Boolean).reverse();
+  $('q-none').hidden = kept.length > 0;
+  $('q-list').replaceChildren(...kept.map(q => { const li = el('li', ''); li.append(el('div', curly(q[2])), credit(q)); return li; }));
+  $('q-restore').hidden = !s.hidden.length;
+  $('q-restore').textContent = `Bring back ${s.hidden.length} hidden ${s.hidden.length === 1 ? 'quote' : 'quotes'}`;
+}
+$('q-restore').onclick = () => { store.saveQuoteState({ ...quoteState(), hidden: [] }); drawFavourites(); };
 
 // ---------- meditation ----------
 // The countdown follows the audio track, which holds both bells, so the two cannot disagree.
@@ -294,6 +339,7 @@ function finish(date, message = '') {
   $('d-sub').textContent = saveFailed ? 'This session could not be saved on your phone.' : message || (p.length === 2 ? 'Meditation and calisthenics are both logged.' : `Your ${p[0]} is logged.`);
   let streak = ''; try { const n = stats(store.days(), localDate(), store.carry()); if (p.length) streak = `${n.current} ${n.current === 1 ? 'day' : 'days'} in a row, ${n.total} in total.`; } catch { /* unreadable log */ }
   $('d-streak').textContent = message ? '' : streak;
+  drawQuote($('d-quote'), date);
   $('d-note').value = d.note || '';
   show('done');
 }

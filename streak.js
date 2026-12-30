@@ -51,7 +51,7 @@ export function readBackup(text) {
   }
   const c = file.carry;
   if (c && carryProblem(c, '9999-12-31')) throw new Error('That backup is damaged, so nothing was changed.');
-  return { days, carry: c || null };
+  return { days, carry: c || null, quotes: file.quotes || null };
 }
 // What is on the phone wins, so restoring can only add.
 export function mergeDays(phone, backup) {

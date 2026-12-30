@@ -1,90 +1,238 @@
-'use strict';
+import { SETTINGS, MOVES, DAYS, schedule, swapMove, localDate } from './plan.js';
+import * as store from './store.js';
+
 const $ = id => document.getElementById(id);
-const KEY = 'bell-test-results';
-const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const urls = {};
-const audio = new Audio();
-let run = null, lock = null, pending = null;
-let results = [];
-try { results = JSON.parse(localStorage.getItem(KEY)) || []; } catch { /* start fresh */ }
-
-$('install').hidden = installed;
-try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
-
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-function showLog() {
-  $('log').textContent = results.map(r =>
-    `${r.when} | ${r.minutes} min | ${r.mode} | ${r.installed ? 'installed' : 'in browser'} | heard: ${r.heard} | ` +
-    `drift ${r.drift}s | screen hidden: ${r.hidden ? 'yes' : 'no'} | interruptions: ${r.pauses}`).join('\n') || 'No tests yet.';
+const bell = $('bell');
+let screen = 'home', med = null, cal = null, doneDate = null, reloadWhenIdle = false;
+
+function show(name) {
+  screen = name;
+  for (const s of ['home', 'med', 'between', 'cal', 'done']) $(s).hidden = s !== name;
+  document.body.classList.toggle('dark', name === 'med');
+  $(name).querySelector('h1').focus({ preventScroll: true });
+  scrollTo(0, 0);
 }
+function goHome() {
+  if (reloadWhenIdle) return location.reload();
+  renderHome(); show('home');
+}
+// Stopping loses the session, so it takes two taps.
+function twoTap(button, act) {
+  let armed;
+  button.onclick = () => {
+    if (armed) { clearTimeout(armed); armed = null; button.textContent = 'Stop'; act(); return; }
+    button.textContent = 'Tap again to stop';
+    armed = setTimeout(() => { armed = null; button.textContent = 'Stop'; }, 3000);
+  };
+}
+
+// ---------- home ----------
+const parts = d => [d.meditation && 'meditation', d.calisthenics && 'calisthenics'].filter(Boolean);
+function renderHome() {
+  const now = new Date(), plan = DAYS[now.getDay()];
+  $('h-title').textContent = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
+  let today = {}, all = {};
+  try { today = store.day(localDate(now)); all = store.days(); $('h-error').textContent = ''; }
+  catch { $('h-error').textContent = 'Your saved log could not be read. It has been left untouched.'; }
+  const both = today.meditation && today.calisthenics;
+  $('h-sub').textContent = both ? 'Both halves done today.'
+    : today.meditation ? 'Meditation done. Calisthenics is next.'
+    : today.calisthenics ? 'Calisthenics done. Meditation is next.'
+    : '14 minutes of meditation, then 10 of calisthenics.';
+  $('start').textContent = both ? 'Go again' : today.meditation ? 'Start calisthenics' : today.calisthenics ? 'Start meditation' : 'Start';
+  $('start').onclick = () => today.meditation && !both ? startCal() : startMed(!today.calisthenics || both);
+  $('halves').hidden = !both && parts(today).length > 0;
+  $('h-moves').replaceChildren(...[`${SETTINGS.pushups} pushups`, `${plan.focus}: ${[...new Set(plan.moves)].join(', ').toLowerCase()}`, 'One-minute stretch']
+    .map(t => Object.assign(document.createElement('li'), { textContent: t })));
+  const recent = Object.keys(all).filter(k => parts(all[k]).length).sort().reverse().slice(0, 7);
+  $('h-recent-title').hidden = !recent.length;
+  $('h-recent').replaceChildren(...recent.map(k => {
+    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
+    a.textContent = new Date(`${k}T12:00`).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
+    const p = parts(all[k]); b.textContent = p.length === 2 ? 'Both halves' : p[0][0].toUpperCase() + p[0].slice(1); b.className = p.length === 2 ? 'gold' : 'quiet';
+    li.append(a, b); return li;
+  }));
+}
+$('only-med').onclick = () => startMed(false);
+$('only-cal').onclick = () => startCal();
+
+// ---------- meditation ----------
+// The countdown follows the audio track, which holds both bells, so the two cannot disagree.
+async function startMed(thenCal) {
+  unlockTones();
+  med = { date: localDate(), thenCal, saved: false };
+  $('m-title').textContent = 'Meditation'; $('m-pause').textContent = 'Pause';
+  $('m-guide').textContent = 'Sit comfortably and follow your breath. When your mind wanders, gently come back. You can lock the phone.';
+  bell.currentTime = 0; drawMed(); show('med');
+  if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Meditation', artist: 'Good Habits' });
+  try { await bell.play(); } catch (e) { if (med) $('m-guide').textContent = `The bell could not start (${e.message}). Tap Resume.`; }
+}
+function drawMed() {
+  if (!med) return;
+  const left = Math.max(0, Math.ceil(SETTINGS.meditationSeconds - bell.currentTime));
+  $('m-clock').textContent = fmt(left);
+  if (bell.currentTime > 60 && left) $('m-guide').textContent = '';
+  if (!left && !med.saved) {
+    med.saved = true;
+    save(med.date, { meditation: new Date().toISOString() });
+    if (med.thenCal) show('between'); else finish(med.date);
+  }
+}
+bell.addEventListener('timeupdate', drawMed);
+bell.addEventListener('ended', drawMed);
+bell.addEventListener('play', () => { $('m-pause').textContent = 'Pause'; });
+bell.addEventListener('pause', () => { $('m-pause').textContent = 'Resume'; });
+$('m-pause').onclick = () => { if (bell.paused) bell.play().catch(() => {}); else bell.pause(); };
+twoTap($('m-stop'), () => { med = null; bell.pause(); goHome(); });
+$('b-go').onclick = () => startCal(med.date);
+$('b-finish').onclick = () => finish(med.date);
+
+// ---------- calisthenics ----------
+let tones, lock;
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iOS */ }
+function unlockTones() {
+  tones ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (tones.state !== 'running') tones.resume().catch(() => {});
+}
+function tone(notes) {
+  if (tones?.state !== 'running') return;
+  notes.forEach(([hz, at, len]) => {
+    const o = tones.createOscillator(), g = tones.createGain(), t = tones.currentTime + at;
+    o.frequency.value = hz; g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(g).connect(tones.destination); o.start(t); o.stop(t + len);
+  });
+}
+const SOUND = { ready: [[440, 0, .35]], work: [[660, 0, .18], [880, .2, .4]], stretch: [[523, 0, .5], [392, .3, .8]], tick: [[550, 0, .09]], end: [[523, 0, .4], [659, .3, .4], [784, .6, 1.2]] };
 
 async function keepAwake() {
-  if (!run || run.mode !== 'Screen on' || document.hidden || !navigator.wakeLock) return;
-  try {
-    const l = await navigator.wakeLock.request('screen');
-    if (run) lock = l; else l.release();
-  } catch { /* the screen may sleep; audio still plays */ }
+  if (!cal || document.hidden || !navigator.wakeLock) return;
+  try { const l = await navigator.wakeLock.request('screen'); if (cal) lock = l; else l.release(); } catch { /* the clock stays right anyway */ }
 }
-function tick() {
-  if (!run) return;
-  // Follow the audio itself, so the countdown and the bell cannot disagree.
-  $('clock').textContent = fmt(Math.max(0, Math.ceil(run.seconds - audio.currentTime)));
+function startCal(date = localDate()) {
+  unlockTones(); bell.pause(); med = null;
+  const plan = DAYS[new Date(`${date}T12:00`).getDay()];
+  cal = { date, plan, moves: [...plan.moves], sets: [], parts: null, last: null, tick: null, before: 0, since: Date.now() };
+  $('c-pause').textContent = 'Pause';
+  drawCal(); show('cal'); keepAwake();
+  cal.timer = setInterval(drawCal, 200);
 }
-function cleanup() {
-  run = null; lock?.release(); lock = null;
-  $('stop').hidden = true; $('mode').disabled = false;
+const elapsed = () => (cal.before + (cal.since ? Date.now() - cal.since : 0)) / 1000;
+const reps = () => cal.sets.reduce((a, b) => a + b, 0);
+function drawCal() {
+  if (!cal) return;
+  const t = elapsed();
+  $('bar').firstElementChild.style.width = `${Math.min(100, t / SETTINGS.limitSeconds * 100)}%`;
+  $('c-push').hidden = !!cal.parts;
+  if (!cal.parts) {
+    if (t >= SETTINGS.limitSeconds) return endCal(false);
+    const left = SETTINGS.pushups - reps(), over = t > SETTINGS.pushupSeconds;
+    $('c-swap').hidden = true;
+    $('c-step').textContent = over ? 'Take the time you need. The circuit gets shorter to fit.' : 'Split them into sets if you like.';
+    $('c-name').textContent = `${left} pushups to go`;
+    $('p-all').textContent = cal.sets.length ? `Last ${left} done` : `All ${left} done`;
+    $('p-undo').disabled = !cal.sets.length;
+    $('c-clock').textContent = fmt(Math.floor(t));
+    cues(['Hands under your shoulders. Lower your chest, then press up.', 'Keep one straight line from head to heels.', 'Use your knees, or your hands on a bench.']);
+    return;
+  }
+  const part = cal.parts.find(p => t < p.end);
+  if (!part) return endCal(true);
+  const id = cal.parts.indexOf(part), left = Math.ceil(part.end - t);
+  if (id !== cal.last) { cal.last = id; cal.tick = null; tone(SOUND[part.kind]); }
+  else if (left <= 3 && left !== cal.tick) { cal.tick = left; tone(SOUND.tick); }
+  $('c-clock').textContent = fmt(left);
+  $('c-swap').hidden = part.kind === 'stretch';
+  if (part.kind === 'stretch') {
+    $('c-step').textContent = 'Last minute'; $('c-name').textContent = 'Stretch';
+    return cues(['Reach overhead, then fold forward and let your arms hang.', 'Roll up slowly and open your chest.', 'Breathe out for longer than you breathe in.'], false);
+  }
+  const rounds = cal.parts.filter(p => p.kind === 'work').length, name = cal.moves[part.round];
+  $('c-step').textContent = `${part.kind === 'ready' ? 'Get ready' : 'Go'}, round ${part.round + 1} of ${rounds}`;
+  $('c-name').textContent = name;
+  cues(MOVES[name]);
 }
-async function start(minutes) {
-  run = { minutes, seconds: minutes * 60, mode: $('mode').value, began: 0, hidden: false, pauses: 0 };
-  $('starts').hidden = true; $('stop').hidden = false; $('mode').disabled = true;
-  $('status').textContent = run.mode === 'Screen on' ? 'Leave the phone alone until the closing bell.' : 'Lock the phone now. Come back after the closing bell.';
-  audio.src = urls[minutes];
-  if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: 'Bell test', artist: 'Good Habits' });
-  try { await audio.play(); keepAwake(); }
-  catch (e) { cleanup(); $('starts').hidden = false; $('status').textContent = `The sound could not start: ${e.message}`; }
+function cues([how, watch, easy], easier = true) {
+  $('c-how').textContent = how; $('c-watch').textContent = watch; $('c-easy').textContent = easier ? `Easier: ${easy}` : easy;
 }
-audio.addEventListener('playing', () => { if (run && !run.began) run.began = Date.now() - audio.currentTime * 1000; });
-audio.addEventListener('pause', () => {
-  if (run && !audio.ended) { run.pauses++; $('status').textContent = 'The sound was interrupted. Reopen the app to carry on.'; }
-});
-audio.addEventListener('timeupdate', tick);
-audio.addEventListener('ended', () => {
-  if (!run) return;
-  const { minutes, mode, hidden, pauses, began } = run;
-  pending = { when: new Date().toLocaleString(), minutes, mode, hidden, pauses, installed,
-    drift: ((Date.now() - began) / 1000 - audio.duration).toFixed(1) };
-  cleanup(); $('clock').textContent = '00:00'; $('status').textContent = 'Finished.'; $('ask').hidden = false;
-});
-document.addEventListener('visibilitychange', () => {
-  if (!run) return;
-  if (document.hidden) { run.hidden = true; return; }
-  keepAwake(); tick();
-  if (audio.paused && !audio.ended) audio.play().catch(() => { $('status').textContent = 'The sound was interrupted. Tap Stop and try again.'; });
-});
-function answer(heard) {
-  results.push({ ...pending, heard }); pending = null;
-  localStorage.setItem(KEY, JSON.stringify(results));
-  $('ask').hidden = true; $('starts').hidden = false; $('status').textContent = 'Saved. Pick the next test.'; $('clock').textContent = '14:00'; showLog();
+function addSet(n) {
+  if (!cal || cal.parts || !cal.since) return;
+  cal.sets.push(Math.min(n, SETTINGS.pushups - reps()));
+  if (reps() >= SETTINGS.pushups) cal.parts = schedule(elapsed());
+  drawCal();
 }
-$('yes').onclick = () => answer('yes');
-$('no').onclick = () => answer('no');
-$('quick').onclick = () => start(1);
-$('full').onclick = () => start(14);
-$('stop').onclick = () => { cleanup(); audio.pause(); audio.currentTime = 0; $('starts').hidden = false; $('clock').textContent = '14:00'; $('status').textContent = 'Stopped. Nothing was saved.'; };
-$('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText($('log').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text above to copy'; }
+$('p-all').onclick = () => addSet(SETTINGS.pushups);
+document.querySelectorAll('[data-reps]').forEach(b => { b.onclick = () => addSet(Number(b.dataset.reps)); });
+$('p-undo').onclick = () => { cal.sets.pop(); drawCal(); };
+$('c-swap').onclick = () => {
+  const part = cal.parts.find(p => elapsed() < p.end);
+  if (part?.round === undefined) return;
+  cal.moves[part.round] = swapMove(cal.plan.moves, cal.moves[part.round]); drawCal();
+};
+$('c-pause').onclick = () => {
+  if (cal.since) { cal.before += Date.now() - cal.since; cal.since = null; } else { cal.since = Date.now(); unlockTones(); }
+  const paused = !cal.since;
+  $('c-pause').textContent = paused ? 'Resume' : 'Pause';
+  $('c-push').querySelectorAll('button').forEach(b => { b.disabled = paused; });
+  drawCal();
+};
+function closeCal() {
+  clearInterval(cal.timer); cal = null; lock?.release(); lock = null;
+  $('c-push').querySelectorAll('button').forEach(b => { b.disabled = false; });
+}
+twoTap($('c-stop'), () => { closeCal(); goHome(); });
+function endCal(complete) {
+  const { date, plan, sets } = cal, seconds = Math.min(SETTINGS.limitSeconds, Math.round(elapsed())), count = reps();
+  tone(SOUND.end); closeCal();
+  if (complete) save(date, { calisthenics: { at: new Date().toISOString(), circuit: plan.focus, sets, seconds } });
+  finish(date, complete ? '' : `Time is up at ${count} pushups. Calisthenics counts once all ${SETTINGS.pushups} are done.`);
+}
+
+// ---------- finish ----------
+let saveFailed = false;
+function save(date, changes) {
+  try { store.saveDay(date, changes); saveFailed = false; } catch { saveFailed = true; }
+}
+function finish(date, message = '') {
+  doneDate = date;
+  let d = {}; try { d = store.day(date); } catch { /* shown below */ }
+  const p = parts(d);
+  $('d-title').textContent = message ? 'Good effort' : p.length === 2 ? 'Full morning done' : 'Well done';
+  $('d-sub').textContent = saveFailed ? 'This session could not be saved on your phone.' : message || (p.length === 2 ? 'Meditation and calisthenics are both logged.' : `Your ${p[0]} is logged.`);
+  $('d-note').value = d.note || '';
+  show('done');
+}
+$('d-home').onclick = () => {
+  const note = $('d-note').value.trim();
+  let had = ''; try { had = store.day(doneDate).note || ''; } catch { /* unreadable log */ }
+  if (note !== had) save(doneDate, { note });
+  med = null; bell.pause(); goHome();
 };
 
-(async () => {
-  showLog();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  try {
-    // Whole files in memory: playback then needs no network and no range requests.
-    await Promise.all([1, 14].map(async m => {
-      const r = await fetch(`audio/bell-${m}min.m4a`);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      urls[m] = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'audio/mp4' }));
-    }));
-    $('quick').disabled = $('full').disabled = false; $('status').textContent = 'Ready. Turn the volume up.';
-  } catch (e) { $('status').textContent = `The bells did not load (${e.message}). Check the connection and reopen.`; }
-})();
+// ---------- app ----------
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (screen === 'home') renderHome();
+  drawMed();
+  if (cal) { unlockTones(); keepAwake(); drawCal(); }
+});
+renderHome(); show('home');
+$('install').hidden = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+navigator.storage?.persist?.().catch(() => {});
+if ('serviceWorker' in navigator) {
+  const updating = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!updating) return;
+    if (screen === 'home') location.reload(); else reloadWhenIdle = true;
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+// The whole track is held in memory, so playback never waits on the network.
+$('start').disabled = $('only-med').disabled = true;
+try {
+  const r = await fetch('audio/bell-14min.m4a');
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  bell.src = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'audio/mp4' }));
+  $('start').disabled = $('only-med').disabled = false;
+} catch (e) { $('h-error').textContent = `The bell did not load (${e.message}). Check your connection and reopen the app.`; }

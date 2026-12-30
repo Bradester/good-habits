@@ -35,5 +35,6 @@ def icon(n):
     open(f"{OUT}/icons/icon-{n}.png","wb").write(b"\x89PNG\r\n\x1a\n" +
         c(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw, 9)) + c(b"IEND", b""))
 
-track("bell-1min", 60); track("bell-14min", 840)
+# The app needs only the full track.
+track("bell-14min", 840)
 for n in (180, 192, 512): icon(n)

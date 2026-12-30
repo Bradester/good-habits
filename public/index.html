@@ -1,33 +1,72 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Good Habits bell test</title>
+<title>Good Habits</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="theme-color" content="#16302b">
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#16302b;color:#e8f0ec;font:17px/1.45 system-ui,sans-serif;
-padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
-main{max-width:520px;margin:auto}h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
-p{margin:0 0 12px}.quiet{color:#a9c0b7}
-#clock{font-size:76px;font-weight:300;text-align:center;font-variant-numeric:tabular-nums;margin:20px 0 4px}
-#status{text-align:center;min-height:50px}
-button{font:inherit;min-height:48px;border-radius:12px;border:1px solid #5d7f74;background:none;color:inherit;padding:10px 16px}
-button.main{background:#f4be5c;border-color:#f4be5c;color:#1c2a26;font-weight:600}
-button:disabled{opacity:.45}.row{display:flex;gap:10px;margin:10px 0}.row button{flex:1}
-label{display:flex;gap:12px;align-items:center;min-height:44px}select{font:inherit;width:100%;min-height:48px;border-radius:12px;padding:8px;background:#21423b;color:inherit;border:1px solid #5d7f74}
-[hidden]{display:none!important}pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;color:#a9c0b7}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#16302b;color:#e8f0ec;font:18px/1.45 system-ui,sans-serif}
+body.dark{background:#070f0d}
+main{max-width:520px;min-height:100dvh;margin:auto;display:flex;flex-direction:column;
+padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom))}
+section{flex:1;display:flex;flex-direction:column}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}h1:focus{outline:none}h2{font-size:18px;margin:28px 0 8px}p{margin:0 0 12px}
+.quiet{color:#a9c0b7}.gold{color:#f4be5c}.push{margin-top:auto}
+.clock{font-size:84px;line-height:1.1;font-weight:300;font-variant-numeric:tabular-nums;margin:14px 0}
+.center{text-align:center}
+button{font:inherit;min-height:52px;border-radius:14px;border:1px solid #5d7f74;background:none;color:inherit;padding:10px 14px}
+button.main{background:#f4be5c;border-color:#f4be5c;color:#1c2a26;font-weight:650;width:100%;min-height:62px;font-size:20px}
+button:disabled{opacity:.45}button:focus-visible,input:focus-visible{outline:3px solid #f4be5c;outline-offset:2px}
+.row{display:flex;gap:10px;margin-top:10px}.row button{flex:1}
+ol,ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid #2c4d45;display:flex;justify-content:space-between;gap:12px}
+input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px solid #5d7f74;background:#21423b;color:inherit;padding:10px 14px}
+#bar{height:8px;border-radius:4px;background:#2c4d45;overflow:hidden}#bar div{height:100%;background:#f4be5c;width:0}
+#c-name{font-size:38px}
+.dark .quiet,.dark .clock{color:#7d958c}.dark button{border-color:#2c4039;color:#7d958c}
 </style></head><body><main>
-<h1>Bell test</h1><p class="quiet">Two bells should ring: one at the start and one at the end.</p>
-<p id="install" hidden><strong>Install first:</strong> in Safari, tap Share, then Add to Home Screen, and open it from there. The result only counts in the installed app.</p>
-<label for="mode">What are you testing?</label>
-<select id="mode"><option>Screen on</option><option>Phone locked</option><option>Phone locked, silent switch on</option></select>
-<div id="clock" role="timer">14:00</div><p id="status" class="quiet" aria-live="polite">Loading the bells…</p>
-<div class="row" id="starts"><button id="quick" disabled>1-minute check</button><button id="full" class="main" disabled>Start 14 minutes</button></div>
-<div class="row"><button id="stop" hidden>Stop</button></div>
-<section id="ask" hidden><h2>Did you hear the closing bell?</h2><div class="row"><button id="yes" class="main">Yes</button><button id="no">No</button></div></section>
-<h2>Results</h2><pre id="log">No tests yet.</pre>
-<div class="row"><button id="copy">Copy results</button></div>
-</main><script src="app.js"></script></body></html>
+
+<section id="home">
+<h1 tabindex="-1" id="h-title"></h1><p class="quiet" id="h-sub"></p>
+<p id="install" class="quiet" hidden>To keep your log safe, tap Share in Safari, then Add to Home Screen, and use the app from there.</p>
+<p id="h-error" role="alert"></p>
+<ol id="h-moves"></ol>
+<h2 id="h-recent-title">Recent mornings</h2><ul id="h-recent"></ul>
+<div class="push"><div class="row"><button class="main" id="start">Start</button></div>
+<div class="row" id="halves"><button id="only-med">Only meditate</button><button id="only-cal">Only calisthenics</button></div></div>
+</section>
+
+<section id="med" hidden>
+<div class="center" style="margin:auto 0"><h1 tabindex="-1" class="quiet" id="m-title">Meditation</h1><div class="clock" id="m-clock" role="timer"></div>
+<p class="quiet" id="m-guide" aria-live="polite"></p></div>
+<div class="row"><button id="m-pause">Pause</button><button id="m-stop">Stop</button></div>
+</section>
+
+<section id="between" hidden>
+<div style="margin:auto 0"><h1 tabindex="-1">Meditation done</h1><p class="quiet">Stand up when you are ready. Next is calisthenics, starting with 25 pushups.</p></div>
+<button class="main" id="b-go">Start calisthenics</button><div class="row"><button id="b-finish">Finish here today</button></div>
+</section>
+
+<section id="cal" hidden>
+<div id="bar" aria-hidden="true"><div></div></div>
+<p class="quiet" id="c-step" style="margin-top:18px" aria-live="polite"></p>
+<h1 tabindex="-1" id="c-name"></h1>
+<div class="clock" id="c-clock" role="timer"></div>
+<div id="c-cues"><p id="c-how"></p><p class="quiet" id="c-watch"></p><p class="quiet" id="c-easy"></p></div>
+<div class="push">
+<div id="c-push"><button class="main" id="p-all">All 25 done</button>
+<div class="row"><button data-reps="5">+5</button><button data-reps="7">+7</button><button data-reps="8">+8</button><button data-reps="10">+10</button></div>
+<div class="row"><button id="p-undo">Undo last set</button></div></div>
+<button id="c-swap" style="width:100%">Swap this move</button>
+<div class="row"><button id="c-pause">Pause</button><button id="c-stop">Stop</button></div></div>
+</section>
+
+<section id="done" hidden>
+<div style="margin:auto 0"><h1 tabindex="-1" id="d-title"></h1><p class="quiet" id="d-sub"></p>
+<label for="d-note">One way to be a little better today (optional)</label>
+<input id="d-note" maxlength="140" autocomplete="off" style="margin-top:8px"></div>
+<button class="main" id="d-home">Done</button>
+</section>
+
+</main><audio id="bell" preload="auto"></audio><script type="module" src="app.js"></script></body></html>

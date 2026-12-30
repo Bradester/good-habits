@@ -1,5 +1,6 @@
 import { SETTINGS, MOVES, DAYS, schedule, swapMove, localDate } from './plan.js';
 import * as store from './store.js';
+import { parts, stats, addDays, monthCells, readBackup, mergeDays } from './streak.js';
 
 const $ = id => document.getElementById(id);
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -8,7 +9,7 @@ let screen = 'home', med = null, cal = null, doneDate = null, reloadWhenIdle = f
 
 function show(name) {
   screen = name;
-  for (const s of ['home', 'med', 'between', 'cal', 'done']) $(s).hidden = s !== name;
+  for (const s of ['home', 'progress', 'med', 'between', 'cal', 'done']) $(s).hidden = s !== name;
   document.body.classList.toggle('dark', name === 'med');
   $(name).querySelector('h1').focus({ preventScroll: true });
   scrollTo(0, 0);
@@ -28,7 +29,6 @@ function twoTap(button, act) {
 }
 
 // ---------- home ----------
-const parts = d => [d.meditation && 'meditation', d.calisthenics && 'calisthenics'].filter(Boolean);
 function renderHome() {
   const now = new Date(), plan = DAYS[now.getDay()];
   $('h-title').textContent = now.toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -45,17 +45,86 @@ function renderHome() {
   $('halves').hidden = !both && parts(today).length > 0;
   $('h-moves').replaceChildren(...[`${SETTINGS.pushups} pushups`, `${plan.focus}: ${[...new Set(plan.moves)].join(', ').toLowerCase()}`, 'One-minute stretch']
     .map(t => Object.assign(document.createElement('li'), { textContent: t })));
-  const recent = Object.keys(all).filter(k => parts(all[k]).length).sort().reverse().slice(0, 7);
-  $('h-recent-title').hidden = !recent.length;
-  $('h-recent').replaceChildren(...recent.map(k => {
-    const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('span');
-    a.textContent = new Date(`${k}T12:00`).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' });
-    const p = parts(all[k]); b.textContent = p.length === 2 ? 'Both halves' : p[0][0].toUpperCase() + p[0].slice(1); b.className = p.length === 2 ? 'gold' : 'quiet';
-    li.append(a, b); return li;
-  }));
+  const n = stats(all, localDate(now));
+  $('s-now').textContent = n.current; $('s-best').textContent = n.best; $('s-total').textContent = n.total;
 }
+$('h-progress').onclick = () => { shownMonth = null; pickedDay = localDate(); $('g-backup').textContent = backupLine(); renderProgress(); show('progress'); };
 $('only-med').onclick = () => startMed(false);
 $('only-cal').onclick = () => startCal();
+
+// ---------- calendar and backup ----------
+let shownMonth = null, pickedDay = null;
+const longDate = k => new Date(`${k}T12:00`).toLocaleDateString('en-NZ', { weekday: 'long', day: 'numeric', month: 'long' });
+function describe(d) {
+  const p = parts(d);
+  const what = p.length === 2 ? 'meditation and calisthenics' : p[0] || 'nothing logged';
+  return what + (d?.byHand ? ', added by hand' : '') + (d?.note ? `. Note: ${d.note}` : '');
+}
+function renderProgress() {
+  const today = localDate();
+  let all; try { all = store.days(); } catch { $('g-line').textContent = 'Your saved log could not be read. It has been left untouched.'; $('g-missed').hidden = true; return; }
+  const n = stats(all, today);
+  $('g-line').textContent = `${n.current} in a row, best ${n.best}, ${n.total} in total.`;
+  shownMonth ||= { y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) - 1 };
+  const { y, m } = shownMonth;
+  $('g-month').textContent = new Date(y, m, 1).toLocaleDateString('en-NZ', { month: 'long', year: 'numeric' });
+  $('g-next').disabled = `${y}-${String(m + 1).padStart(2, '0')}` >= today.slice(0, 7);
+  const cells = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(t => Object.assign(document.createElement('span'), { textContent: t }));
+  for (const k of monthCells(y, m)) {
+    if (!k) { cells.push(document.createElement('span')); continue; }
+    const b = document.createElement('button'), size = parts(all[k]).length;
+    b.textContent = Number(k.slice(8)); b.disabled = k > today;
+    b.className = [size === 2 ? 'two' : size ? 'one' : '', k === today ? 'today' : ''].join(' ').trim();
+    b.setAttribute('aria-label', `${longDate(k)}, ${describe(all[k])}`);
+    b.setAttribute('aria-pressed', String(k === pickedDay));
+    b.onclick = () => { pickedDay = k; renderProgress(); $('g-grid').querySelector('[aria-pressed=true]')?.focus(); };
+    cells.push(b);
+  }
+  $('g-grid').replaceChildren(...cells);
+  $('g-day').textContent = pickedDay ? `${longDate(pickedDay)}: ${describe(all[pickedDay])}` : '';
+  $('g-missed').hidden = parts(all[addDays(today, -1)]).length > 0;
+}
+function turnMonth(by) {
+  const d = new Date(shownMonth.y, shownMonth.m + by, 1);
+  shownMonth = { y: d.getFullYear(), m: d.getMonth() }; pickedDay = null; renderProgress();
+}
+$('g-prev').onclick = () => turnMonth(-1);
+$('g-next').onclick = () => turnMonth(1);
+$('g-home').onclick = goHome;
+document.querySelectorAll('[data-add]').forEach(b => { b.onclick = () => {
+  const date = addDays(localDate(), -1), at = new Date().toISOString(), which = b.dataset.add;
+  save(date, { byHand: true, ...(which !== 'calisthenics' && { meditation: at }), ...(which !== 'meditation' && { calisthenics: { at } }) });
+  pickedDay = date; renderProgress();
+  if (saveFailed) $('g-day').textContent = 'That could not be saved on your phone.';
+}; });
+
+const BACKUP_KEY = 'good-habits-last-backup';
+function backupLine() {
+  const last = localStorage.getItem(BACKUP_KEY);
+  return `${last ? `Last backup: ${longDate(last)}.` : 'No backup saved yet.'} Your log is only on this phone, so keep a copy in Files or iCloud Drive.`;
+}
+$('g-export').onclick = async () => {
+  try {
+    const name = `good-habits-${localDate()}.json`;
+    const file = new File([JSON.stringify({ app: 'good-habits', v: 1, days: store.days() }, null, 1)], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
+    else {
+      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: name });
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    localStorage.setItem(BACKUP_KEY, localDate()); $('g-backup').textContent = backupLine();
+  } catch (e) { if (e.name !== 'AbortError') $('g-backup').textContent = `The backup could not be saved (${e.message}).`; }
+};
+$('g-import').onclick = () => $('g-file').click();
+$('g-file').onchange = async () => {
+  const f = $('g-file').files[0]; $('g-file').value = '';
+  if (!f) return;
+  try {
+    const backup = readBackup(await f.text()), before = store.days(), added = Object.keys(backup).filter(k => !before[k]).length;
+    store.saveAll(mergeDays(before, backup)); renderProgress();
+    $('g-backup').textContent = `Restored. ${added} ${added === 1 ? 'day was' : 'days were'} added, and nothing on this phone was removed.`;
+  } catch (e) { $('g-backup').textContent = e.message; }
+};
 
 // ---------- meditation ----------
 // The countdown follows the audio track, which holds both bells, so the two cannot disagree.
@@ -202,6 +271,8 @@ function finish(date, message = '') {
   const p = parts(d);
   $('d-title').textContent = message ? 'Good effort' : p.length === 2 ? 'Full morning done' : 'Well done';
   $('d-sub').textContent = saveFailed ? 'This session could not be saved on your phone.' : message || (p.length === 2 ? 'Meditation and calisthenics are both logged.' : `Your ${p[0]} is logged.`);
+  let streak = ''; try { const n = stats(store.days(), localDate()); if (p.length) streak = `${n.current} ${n.current === 1 ? 'day' : 'days'} in a row, ${n.total} in total.`; } catch { /* unreadable log */ }
+  $('d-streak').textContent = message ? '' : streak;
   $('d-note').value = d.note || '';
   show('done');
 }
@@ -216,6 +287,7 @@ $('d-home').onclick = () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (screen === 'home') renderHome();
+  if (screen === 'progress') renderProgress();
   drawMed();
   if (cal) { unlockTones(); keepAwake(); drawCal(); }
 });

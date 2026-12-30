@@ -33,15 +33,32 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   await p.clock.runFor(60000); await p.waitForSelector('#done:not([hidden])');
   const d = (await log())['2026-12-31']; assert.deepEqual(d.calisthenics.sets, [10, 15]); assert.ok(d.calisthenics.seconds <= 600, String(d.calisthenics.seconds));
   await p.fill('#d-note', 'Listen first'); await shot('5-done'); await p.click('#d-home');
-  assert.match(await text('#h-recent'), /Both halves/); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
+  assert.equal(await text('#s-now'), '1'); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
   // Pushups never finished: stops at 10:00 and does not count
   await p.clock.runFor(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled');
   await p.click('#only-cal'); await p.click('#p-split'); await p.click('[data-reps="5"]'); await p.clock.runFor(601000);
   assert.match(await text('#d-sub'), /Time is up at 5 pushups/); assert.equal((await log())['2027-01-01'], undefined);
   await p.click('#d-home');
+  // Jan 1 unfinished: streak still alive. Jan 2: missed, so it is over until yesterday is added by hand.
+  assert.equal(await text('#s-now'), '1');
+  await p.clock.runFor(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled'); assert.equal(await text('#s-now'), '0');
+  await p.click('#h-progress'); await shot('7-missed'); await p.click('[data-add="both"]'); assert.ok(!(await p.isVisible('#g-missed')));
+  assert.match(await text('#g-day'), /added by hand/); await p.click('#g-prev'); await p.click('[aria-label^="Thursday, 31 December"], [aria-label^="Thursday 31 December"]');
+  assert.match(await text('#g-day'), /meditation and calisthenics. Note: Listen first/); await shot('8-calendar');
+  // Backup, wipe, restore gives the same log; a wrong file changes nothing
+  const saved = await log(); await p.evaluate(() => { navigator.canShare = undefined; });
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#g-export')]); const file = await dl.path();
+  await p.evaluate(() => localStorage.setItem('good-habits-log', JSON.stringify({ v: 1, days: { '2026-01-05': { meditation: 'x' } } })));
+  await p.setInputFiles('#g-file', { name: 'b.json', mimeType: 'application/json', buffer: fs.readFileSync(file) });
+  await p.waitForFunction(() => /Restored/.test(document.getElementById('g-backup').textContent));
+  assert.deepEqual(await log(), { '2026-01-05': { meditation: 'x' }, ...saved });
+  await p.setInputFiles('#g-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') });
+  await p.waitForFunction(() => /not a Good Habits backup/.test(document.getElementById('g-backup').textContent));
+  assert.equal(Object.keys(await log()).length, 3);
+  await p.click('#g-home'); assert.equal(await text('#s-now'), '2'); await shot('9-home');
   // Stop needs two taps
   await p.click('#only-cal'); await p.click('#c-stop'); assert.ok(await p.isVisible('#cal')); await p.click('#c-stop'); assert.ok(await p.isVisible('#home'));
   await p.evaluate(() => navigator.serviceWorker.ready); srv.close(); srv.closeAllConnections();
-  await p.reload(); await p.waitForSelector('#start:enabled'); assert.match(await text('#h-recent'), /Both halves/);
+  await p.reload(); await p.waitForSelector('#start:enabled'); assert.equal(await text('#s-total'), '3');
   assert.deepEqual(errs, []); console.log('browser run passed, offline reopen included'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

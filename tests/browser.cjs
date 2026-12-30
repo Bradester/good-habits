@@ -22,7 +22,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   await p.evaluate(() => { document.getElementById('bell').currentTime = 838.8; });
   await p.waitForSelector('#between:not([hidden])', { timeout: 8000 }); assert.ok((await log())['2026-12-31'].meditation);
   // Calisthenics: sets, undo, pause, swap, swap back to time, end at the limit
-  await p.click('#b-go'); await p.click('[data-reps="10"]'); await p.click('[data-reps="8"]'); await p.click('#p-undo');
+  await p.click('#b-go'); assert.ok(!(await p.isVisible('#p-sets'))); await shot('3a-one-set'); await p.click('#p-split'); await p.click('[data-reps="10"]'); await p.click('[data-reps="8"]'); await p.click('#p-undo');
   assert.equal(await text('#c-name'), '15 pushups to go'); await shot('3-pushups');
   await p.click('#c-pause'); await p.clock.runFor(60000); await p.click('#c-pause'); // paused time does not count
   await p.clock.runFor(118000); await p.click('#p-all');
@@ -36,7 +36,7 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   assert.match(await text('#h-recent'), /Both halves/); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
   // Pushups never finished: stops at 10:00 and does not count
   await p.clock.runFor(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled');
-  await p.click('#only-cal'); await p.click('[data-reps="5"]'); await p.clock.runFor(601000);
+  await p.click('#only-cal'); await p.click('#p-split'); await p.click('[data-reps="5"]'); await p.clock.runFor(601000);
   assert.match(await text('#d-sub'), /Time is up at 5 pushups/); assert.equal((await log())['2027-01-01'], undefined);
   await p.click('#d-home');
   // Stop needs two taps

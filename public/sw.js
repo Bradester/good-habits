@@ -1,4 +1,4 @@
-const CACHE = 'good-habits-v2'; // raise this number with every release
+const CACHE = 'good-habits-v3'; // raise this number with every release
 const FILES = ['./', 'app.js', 'plan.js', 'store.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png',
   'audio/bell-14min.m4a'];
 self.addEventListener('install', e => e.waitUntil(

@@ -1,6 +1,7 @@
 import { SETTINGS, MOVES, DAYS, schedule, swapMove, localDate } from './plan.js';
 import * as store from './store.js';
 import { parts, stats, addDays, carryProblem, monthCells, readBackup, mergeDays } from './streak.js';
+import { draw, view } from './figures.js';
 import { emptyState, quoteFor, mergeQuotes } from './daily.js';
 import { QUOTES } from './quotes.js';
 
@@ -252,6 +253,7 @@ function startCal(date = localDate()) {
   $('c-pause').textContent = 'Pause'; splitSets(false);
   drawCal(); show('cal'); keepAwake();
   cal.timer = setInterval(drawCal, 200);
+  figureLast = performance.now(); requestAnimationFrame(animate);
 }
 const elapsed = () => (cal.before + (cal.since ? Date.now() - cal.since : 0)) / 1000;
 const reps = () => cal.sets.reduce((a, b) => a + b, 0);
@@ -260,6 +262,7 @@ function drawCal() {
   const t = elapsed();
   $('bar').firstElementChild.style.width = `${Math.min(100, t / SETTINGS.limitSeconds * 100)}%`;
   $('c-push').hidden = !!cal.parts;
+  $('cal').classList.toggle('go', cal.parts?.find(p => t < p.end)?.kind === 'work');
   if (!cal.parts) {
     if (t >= SETTINGS.limitSeconds) return endCal(false);
     const left = SETTINGS.pushups - reps(), over = t > SETTINGS.pushupSeconds;
@@ -269,6 +272,7 @@ function drawCal() {
     $('p-all').textContent = cal.sets.length ? `Last ${left} done` : `All ${left} done`;
     $('p-undo').disabled = !cal.sets.length;
     $('c-clock').textContent = fmt(Math.floor(t));
+    showFigure('Pushups');
     cues(['Hands under your shoulders. Lower your chest, then press up.', 'Keep one straight line from head to heels.', 'Use your knees, or your hands on a bench.']);
     return;
   }
@@ -277,16 +281,33 @@ function drawCal() {
   const id = cal.parts.indexOf(part), left = Math.ceil(part.end - t);
   if (id !== cal.last) { cal.last = id; cal.tick = null; tone(SOUND[part.kind]); }
   else if (left <= 3 && left !== cal.tick) { cal.tick = left; tone(SOUND.tick); }
-  $('c-clock').textContent = fmt(left);
+  $('p-split').hidden = true;
+  $('c-clock').textContent = left;
   $('c-swap').hidden = part.kind === 'stretch';
   if (part.kind === 'stretch') {
-    $('c-step').textContent = 'Last minute'; $('c-name').textContent = 'Stretch';
+    $('c-step').textContent = 'Last minute'; $('c-name').textContent = 'Stretch'; showFigure('Stretch');
     return cues(['Reach overhead, then fold forward and let your arms hang.', 'Roll up slowly and open your chest.', 'Breathe out for longer than you breathe in.'], false);
   }
   const rounds = cal.parts.filter(p => p.kind === 'work').length, name = cal.moves[part.round];
   $('c-step').textContent = `${part.kind === 'ready' ? 'Get ready' : 'Go'}, round ${part.round + 1} of ${rounds}`;
   $('c-name').textContent = name;
+  showFigure(name);
   cues(MOVES[name]);
+}
+// The figure keeps its own clock, so it loops smoothly and freezes with Pause.
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let figure = null, figureTime = 0, figureLast = 0;
+function showFigure(name) {
+  if (name === figure) return;
+  figure = name; figureTime = 0;
+  $('c-fig').setAttribute('viewBox', view(name)); $('c-fig').innerHTML = draw(name, 0);
+}
+function animate(now) {
+  if (!cal) return;
+  const step = Math.min(.1, (now - figureLast) / 1000); figureLast = now;
+  // With reduced motion the figure changes position every two seconds instead of moving.
+  if (cal.since && figure) { figureTime += step; $('c-fig').innerHTML = draw(figure, figureTime, still.matches); }
+  requestAnimationFrame(animate);
 }
 function cues([how, watch, easy], easier = true) {
   $('c-how').textContent = how; $('c-watch').textContent = watch; $('c-easy').textContent = easier ? `Easier: ${easy}` : easy;
@@ -299,7 +320,7 @@ function addSet(n) {
 }
 $('p-all').onclick = () => addSet(SETTINGS.pushups);
 document.querySelectorAll('[data-reps]').forEach(b => { b.onclick = () => addSet(Number(b.dataset.reps)); });
-const splitSets = on => { $('p-sets').hidden = !on; $('p-split-row').hidden = on; };
+const splitSets = on => { $('p-sets').hidden = !on; $('p-split').hidden = on; };
 $('p-split').onclick = () => splitSets(true);
 $('p-undo').onclick = () => { cal.sets.pop(); drawCal(); };
 $('c-swap').onclick = () => {
@@ -315,7 +336,7 @@ $('c-pause').onclick = () => {
   drawCal();
 };
 function closeCal() {
-  clearInterval(cal.timer); cal = null; lock?.release(); lock = null;
+  clearInterval(cal.timer); cal = null; figure = null; lock?.release(); lock = null;
   $('c-push').querySelectorAll('button').forEach(b => { b.disabled = false; });
 }
 twoTap($('c-stop'), () => { closeCal(); goHome(); });

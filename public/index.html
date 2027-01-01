@@ -23,7 +23,16 @@ button:disabled{opacity:.45}button:focus-visible,input:focus-visible{outline:3px
 ol,ul{list-style:none;margin:0;padding:0}li{padding:9px 0;border-top:1px solid #2c4d45;display:flex;justify-content:space-between;gap:12px}
 input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px solid #5d7f74;background:#21423b;color:inherit;padding:10px 14px}
 #bar{height:8px;border-radius:4px;background:#2c4d45;overflow:hidden}#bar div{height:100%;background:#f4be5c;width:0}
-#c-name{font-size:38px}
+#c-name{font-size:38px;line-height:1.05;margin:0}
+#c-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}#c-top p{margin:12px 0 2px}
+#c-fig{display:block;width:100%;height:auto;max-height:28dvh;margin:8px 0}
+#c-fig path{fill:none;stroke:#e8f0ec;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}#c-fig .far{stroke:#64897d}
+#c-fig .body{stroke:#f4be5c;stroke-width:7}#c-fig .head{fill:#f4be5c}#c-fig .floor{stroke:#4a6f64;stroke-width:1.5}#c-fig .mat{fill:#21423b}#c-fig text{fill:#a9c0b7;font-size:8px}
+#cal .clock{margin:0;font-size:68px;line-height:1}#c-cues p{margin:0 0 6px}#cal .push{padding-top:6px}#c-push .main{min-height:56px}
+@media (max-height:720px){#cal #c-fig{max-height:19dvh}#cal .clock{font-size:56px}#c-cues p{margin:0 0 4px;font-size:17px;line-height:1.35}#c-top p{margin:8px 0 0}}
+/* While you are moving, the phone is on the floor: big name, big clock, one instruction. */
+#cal.go #c-name{font-size:clamp(38px,11.5vw,54px)}#cal.go .clock{font-size:clamp(110px,21dvh,200px);line-height:.95;font-weight:600;color:#f4be5c}
+#cal.go #c-how{font-size:22px;line-height:1.3}#cal.go #c-watch{display:none}@media (min-height:780px){#cal.go #c-how{font-size:25px}#cal.go #c-fig{max-height:24dvh}}@media (max-height:720px){#cal.go #c-easy{display:none}#cal.go #c-name{font-size:38px}#cal.go #c-fig{max-height:25dvh}}
 .dark .quiet,.dark .clock{color:#7d958c}.dark button{border-color:#2c4039;color:#7d958c}
 .stats{display:flex;gap:10px;margin:18px 0 14px;padding:0}.stats div{flex:1}.stats dt{color:#a9c0b7;font-size:15px}
 .stats dd{margin:0;font-size:44px;line-height:1.1;font-variant-numeric:tabular-nums}.stats div:first-child dd{color:#f4be5c}
@@ -85,17 +94,16 @@ input{font:inherit;width:100%;min-height:52px;border-radius:14px;border:1px soli
 
 <section id="cal" hidden>
 <div id="bar" aria-hidden="true"><div></div></div>
-<p class="quiet" id="c-step" style="margin-top:18px" aria-live="polite"></p>
+<div id="c-top"><p class="quiet" id="c-step" aria-live="polite"></p></div>
 <h1 tabindex="-1" id="c-name"></h1>
+<svg id="c-fig" aria-hidden="true"></svg>
 <div class="clock" id="c-clock" role="timer"></div>
 <div id="c-cues"><p id="c-how"></p><p class="quiet" id="c-watch"></p><p class="quiet" id="c-easy"></p></div>
 <div class="push">
 <div id="c-push"><button class="main" id="p-all">All 25 done</button>
-<div class="row" id="p-split-row"><button id="p-split">Log in sets instead</button></div>
 <div id="p-sets" hidden><div class="row"><button data-reps="5">+5</button><button data-reps="7">+7</button><button data-reps="8">+8</button><button data-reps="10">+10</button></div>
 <div class="row"><button id="p-undo">Undo last set</button></div></div></div>
-<button id="c-swap" style="width:100%">Swap this move</button>
-<div class="row"><button id="c-pause">Pause</button><button id="c-stop">Stop</button></div></div>
+<div class="row"><button id="p-split">Log sets</button><button id="c-swap">Swap</button><button id="c-pause">Pause</button><button id="c-stop">Stop</button></div></div>
 </section>
 
 <section id="done" hidden>

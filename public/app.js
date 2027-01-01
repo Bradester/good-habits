@@ -4,6 +4,7 @@ import { parts, stats, addDays, carryProblem, monthCells, readBackup, mergeDays 
 import { draw, view } from './figures.js';
 import { emptyState, quoteFor, mergeQuotes } from './daily.js';
 import { QUOTES } from './quotes.js';
+import { healthParts, shortcutUrl } from './health.js';
 
 const $ = id => document.getElementById(id);
 const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -50,6 +51,7 @@ function renderHome() {
     .map(t => Object.assign(document.createElement('li'), { textContent: t })));
   // The quote is the reward for showing up, so it waits until half the morning is done.
   if (parts(today).length) drawQuote($('h-quote'), localDate(now)); else $('h-quote').hidden = true;
+  drawHealth($('h-health'), localDate(now));
   const n = stats(all, localDate(now), carry);
   $('s-now').textContent = n.current; $('s-best').textContent = n.best; $('s-total').textContent = n.total;
 }
@@ -66,7 +68,7 @@ function describe(d) {
   return what + (d?.byHand ? ', added by hand' : '') + (d?.note ? `. Note: ${d.note}` : '');
 }
 function renderProgress() {
-  drawFavourites();
+  drawFavourites(); drawHealthSetup();
   const today = localDate();
   let all; try { all = store.days(); } catch { $('g-line').textContent = 'Your saved log could not be read. It has been left untouched.'; $('g-missed').hidden = true; return; }
   const carry = store.carry(), n = stats(all, today, carry);
@@ -192,6 +194,41 @@ function drawFavourites() {
   $('q-restore').textContent = `Bring back ${s.hidden.length} hidden ${s.hidden.length === 1 ? 'quote' : 'quotes'}`;
 }
 $('q-restore').onclick = () => { store.saveQuoteState({ ...quoteState(), hidden: [] }); drawFavourites(); };
+
+// ---------- Apple Health ----------
+// One button that moves on to the next half after each tap.
+function drawHealth(box, date) {
+  let day = {}; try { day = store.day(date); } catch { /* shown on the home screen */ }
+  const state = store.healthState(), { next, sent } = healthParts(day, state.sent[date]);
+  box.hidden = !state.on || (!next && !sent.length);
+  if (box.hidden) return;
+  const mark = changes => {
+    const s = store.healthState();
+    store.saveHealthState({ ...s, sent: { ...s.sent, [date]: changes } });
+  };
+  const items = [];
+  if (next) {
+    const a = el('a', `Add ${next} to Apple Health`, { href: shortcutUrl(next, day) });
+    a.onclick = () => {
+      if (screen === 'done') saveNote(); // iOS may close the app while Shortcuts is open
+      mark({ ...store.healthState().sent[date], [next]: true });
+      setTimeout(() => drawHealth(box, date), 300); // after the link has opened
+    };
+    items.push(a);
+  }
+  if (sent.length) {
+    const p = el('p', `Sent to Shortcuts: ${sent.join(' and ')}.`, { className: 'quiet' }), again = el('button', 'Send again');
+    again.onclick = () => { mark({}); drawHealth(box, date); box.querySelector('a')?.focus(); };
+    p.append(again); items.push(p);
+  }
+  box.replaceChildren(...items);
+}
+function drawHealthSetup() {
+  const { on } = store.healthState();
+  $('a-line').textContent = on ? 'After each session, tap the Apple Health button to log it.' : 'Log your sessions in Apple Health with one tap for each half. It needs two shortcuts on this phone first.';
+  $('a-toggle').textContent = on ? 'Hide the Apple Health button' : 'Show the Apple Health button';
+}
+$('a-toggle').onclick = () => { const s = store.healthState(); store.saveHealthState({ ...s, on: !s.on }); drawHealthSetup(); };
 
 // ---------- meditation ----------
 // The countdown follows the audio track, which holds both bells, so the two cannot disagree.
@@ -360,14 +397,17 @@ function finish(date, message = '') {
   $('d-sub').textContent = saveFailed ? 'This session could not be saved on your phone.' : message || (p.length === 2 ? 'Meditation and calisthenics are both logged.' : `Your ${p[0]} is logged.`);
   let streak = ''; try { const n = stats(store.days(), localDate(), store.carry()); if (p.length) streak = `${n.current} ${n.current === 1 ? 'day' : 'days'} in a row, ${n.total} in total.`; } catch { /* unreadable log */ }
   $('d-streak').textContent = message ? '' : streak;
-  drawQuote($('d-quote'), date);
+  drawQuote($('d-quote'), date); drawHealth($('d-health'), date);
   $('d-note').value = d.note || '';
   show('done');
 }
-$('d-home').onclick = () => {
+function saveNote() {
   const note = $('d-note').value.trim();
   let had = ''; try { had = store.day(doneDate).note || ''; } catch { /* unreadable log */ }
   if (note !== had) save(doneDate, { note });
+}
+$('d-home').onclick = () => {
+  saveNote();
   med = null; bell.pause(); goHome();
 };
 

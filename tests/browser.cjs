@@ -40,6 +40,14 @@ const srv = http.createServer((q, r) => { const f = path.join(root, q.url === '/
   const q1 = await text('#d-quote blockquote'); await p.click('#d-quote [data-q=keep]'); assert.match(await text('#d-quote [data-q=keep]'), /Saved/);
   await p.fill('#d-note', 'Listen first'); await shot('5-done'); await p.click('#d-home');
   assert.equal(await text('#h-quote blockquote'), q1); assert.equal(await text('#s-now'), '1'); assert.equal((await log())['2026-12-31'].note, 'Listen first'); await shot('6-home-after');
+  // Apple Health: hidden until turned on, then one link that moves from one half to the next
+  assert.ok(!(await p.isVisible('#h-health'))); await p.click('#h-progress'); await p.click('#a-setup summary'); await shot('6a-health-setup'); await p.click('#a-toggle'); await p.click('#g-home');
+  await p.evaluate(() => document.addEventListener('click', e => { const a = e.target.closest('.health a'); if (a) { e.preventDefault(); (window.opened ||= []).push(a.href); } }));
+  assert.equal(await text('#h-health a'), 'Add meditation to Apple Health'); await shot('6b-health'); await p.click('#h-health a'); await p.clock.runFor(400);
+  assert.equal(await text('#h-health a'), 'Add calisthenics to Apple Health'); await p.click('#h-health a'); await p.clock.runFor(400);
+  assert.equal(await p.locator('#h-health a').count(), 0); await shot('6c-health-sent');
+  const opened = await p.evaluate(() => window.opened); assert.match(opened[0], /^shortcuts:\/\/run-shortcut\?name=Log%20Meditation&input=text&text=2026-12-31%2005%3A\d\d$/); assert.match(opened[1], /name=Log%20Calisthenics&input=text&text=2026-12-31%2006%3A\d\d$/);
+  await p.click('#h-health button'); assert.equal(await text('#h-health a'), 'Add meditation to Apple Health');
   // Pushups never finished: stops at 10:00 and does not count
   await skip(24 * 3600e3); await p.reload(); await p.waitForSelector('#start:enabled');
   await p.click('#only-cal'); await p.click('#p-split'); await p.click('[data-reps="5"]'); await skip(601000);

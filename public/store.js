@@ -22,6 +22,14 @@ const QUOTE_KEY = 'good-habits-quotes';
 export function quoteState(empty) {
   try { return { ...empty, ...JSON.parse(localStorage.getItem(QUOTE_KEY)) }; } catch { return empty; }
 }
+// Apple Health: { on, sent: { 'YYYY-MM-DD': { meditation, calisthenics } } }, also apart from the log.
+const HEALTH_KEY = 'good-habits-health';
+export function healthState() {
+  try { return { on: false, sent: {}, ...JSON.parse(localStorage.getItem(HEALTH_KEY)) }; } catch { return { on: false, sent: {} }; }
+}
+export function saveHealthState(state) {
+  try { localStorage.setItem(HEALTH_KEY, JSON.stringify(state)); return true; } catch { return false; }
+}
 export function saveQuoteState(state) {
   try { localStorage.setItem(QUOTE_KEY, JSON.stringify(state)); return true; } catch { return false; }
 }
